@@ -22,7 +22,106 @@ abstract class WindowsControl implements Port {
     volatile HWND observedWindow;
     volatile long capturedAt;
     volatile JWindow marker;
+    volatile JWindow aiCursor;
+    volatile Point cursorPos;
+    volatile Timer cursorAnim;
+    volatile int pulseTick;
     abstract Window composer();
+    static class CursorCanvas extends JComponent {
+        int pulse;
+        protected void paintComponent(Graphics raw){
+            Graphics2D g=(Graphics2D)raw.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+            if(pulse>0){
+                float frac=pulse/12f;
+                int r=(int)(8+(1f-frac)*20);
+                g.setColor(new Color(0,187,255,(int)(200*frac)));
+                g.setStroke(new BasicStroke(2.5f));
+                g.drawOval(10-r,10-r,r*2,r*2);
+            }
+            // Sleek glowing AI pointer arrow anchored near (10,10)
+            Polygon shadow=new Polygon(new int[]{11,11,17,22,26,21,29},new int[]{11,33,27,36,34,25,25},7);
+            g.setColor(new Color(10,20,40,120));
+            g.fillPolygon(shadow);
+            Polygon arrow=new Polygon(new int[]{10,10,16,21,25,20,28},new int[]{10,32,26,35,33,24,24},7);
+            g.setPaint(new GradientPaint(10,10,new Color(0,198,255),28,34,new Color(32,103,245)));
+            g.fillPolygon(arrow);
+            g.setColor(Color.WHITE);
+            g.setStroke(new BasicStroke(1.8f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            g.drawPolygon(arrow);
+            g.dispose();
+        }
+    }
+    final CursorCanvas cursorCanvas=new CursorCanvas();
+    void ensureCursor(){
+        if(aiCursor!=null&&aiCursor.isDisplayable())return;
+        JWindow cw=new JWindow();
+        cw.setFocusableWindowState(false);
+        cw.setAlwaysOnTop(true);
+        cw.setType(Window.Type.UTILITY);
+        cw.setBackground(new Color(0,0,0,0));
+        cw.setContentPane(cursorCanvas);
+        cw.setSize(64,64);
+        aiCursor=cw;
+    }
+    void moveAiCursor(Point targetPoint,boolean pulse){
+        SwingUtilities.invokeLater(()->{
+            ensureCursor();
+            JWindow cw=aiCursor;
+            if(cw==null)return;
+            Point from=cursorPos!=null?cursorPos:new Point(targetPoint.x-80,targetPoint.y-60);
+            if(cursorAnim!=null&&cursorAnim.isRunning())cursorAnim.stop();
+            final int total=12;
+            final int[] step={0};
+            if(!cw.isVisible()){
+                cw.setLocation(from.x-10,from.y-10);
+                cw.setVisible(true);
+            }
+            cursorAnim=new Timer(16,e->{
+                step[0]++;
+                double t=Math.min(1.0,step[0]/(double)total);
+                double ease=1-Math.pow(1-t,3);
+                int nx=(int)Math.round(from.x+(targetPoint.x-from.x)*ease);
+                int ny=(int)Math.round(from.y+(targetPoint.y-from.y)*ease);
+                cursorPos=new Point(nx,ny);
+                cw.setLocation(nx-10,ny-10);
+                if(t>=1.0){
+                    ((Timer)e.getSource()).stop();
+                    if(pulse){
+                        cursorCanvas.pulse=12;
+                        cursorCanvas.repaint();
+                        Timer pt=new Timer(28,pe->{
+                            cursorCanvas.pulse--;
+                            cursorCanvas.repaint();
+                            if(cursorCanvas.pulse<=0)((Timer)pe.getSource()).stop();
+                        });
+                        pt.start();
+                    }
+                }
+            });
+            cursorAnim.start();
+        });
+    }
+    void snapAiCursor(Point p){
+        SwingUtilities.invokeLater(()->{
+            ensureCursor();
+            JWindow cw=aiCursor;
+            if(cw==null)return;
+            cursorPos=new Point(p);
+            cw.setLocation(p.x-10,p.y-10);
+            if(!cw.isVisible())cw.setVisible(true);
+        });
+    }
+    void hideAiCursor(){
+        SwingUtilities.invokeLater(()->{
+            if(cursorAnim!=null){cursorAnim.stop();cursorAnim=null;}
+            JWindow cw=aiCursor;aiCursor=null;cursorPos=null;
+            if(cw!=null)cw.dispose();
+        });
+    }
+    static boolean isPassiveWindow(Window w,WindowsControl self){
+        return self!=null&&(w==self.aiCursor||w==self.marker);
+    }
     static void mask(BufferedImage img,Rectangle displayArea,Rectangle overlay){
         Rectangle cover=overlay.intersection(displayArea);
         if(cover.isEmpty())return;
@@ -31,9 +130,9 @@ abstract class WindowsControl implements Port {
         painter.fillRect(cover.x-displayArea.x,cover.y-displayArea.y,cover.width,cover.height);
         painter.dispose();
     }
-    static java.util.List<Rectangle> overlays(){
+    java.util.List<Rectangle> overlays(){
         java.util.List<Rectangle> list=new java.util.ArrayList<>();
-        for(Window w:Window.getWindows())if(w.isShowing())list.add(w.getBounds());
+        for(Window w:Window.getWindows())if(w.isShowing()&&!isPassiveWindow(w,this))list.add(w.getBounds());
         return list;
     }
     public String capabilities(){return "Windows click, move, drag, scroll, type, key, shortcut, openChrome, mark";}
@@ -152,7 +251,7 @@ abstract class WindowsControl implements Port {
         Rectangle bounds=display.getDefaultConfiguration().getBounds();
         Point p=point(bounds,a.x,a.y),q=point(bounds,a.x2,a.y2);
         for(Window w:Window.getWindows())if(w.isShowing()&&w.isFocused())throw new IllegalStateException();
-        if(a.op.equals("mark")){SwingUtilities.invokeLater(()->mark(p));return;}
+        if(a.op.equals("mark")){moveAiCursor(p,true);SwingUtilities.invokeLater(()->mark(p));return;}
         require(!down(1)&&!down(2));
         if(a.op.equals("type")||a.op.equals("key")||a.op.equals("shortcut")){
             RECT rect=new RECT();require(User32.INSTANCE.GetWindowRect(target,rect)&&bounds.contains((rect.left+rect.right)/2,(rect.top+rect.bottom)/2));
@@ -181,19 +280,20 @@ abstract class WindowsControl implements Port {
             synchronized(this){check(active);held=r;keyHeld=k;try{r.keyPress(k);}finally{release();}}
             return;
         }
-        for(Window w:Window.getWindows())if(w.isShowing()&&(w.getBounds().contains(p)||
+        for(Window w:Window.getWindows())if(w.isShowing()&&!isPassiveWindow(w,this)&&(w.getBounds().contains(p)||
             a.op.equals("drag")&&w.getBounds().intersectsLine(p.x,p.y,q.x,q.y)))throw new IllegalStateException();
-        check(active);r.mouseMove(p.x,p.y);Thread.sleep(45);
+        check(active);r.mouseMove(p.x,p.y);snapAiCursor(p);Thread.sleep(45);
         check(active);require(MouseInfo.getPointerInfo().getLocation().distance(p)<3);
-        if(a.op.equals("move"))return;
-        if(a.op.equals("scroll")){r.mouseWheel(a.amount);return;}
+        if(a.op.equals("move")){moveAiCursor(p,false);return;}
+        if(a.op.equals("scroll")){moveAiCursor(p,true);r.mouseWheel(a.amount);return;}
         try{
+            moveAiCursor(p,true);
             synchronized(this){check(active);held=r;r.mousePress(InputEvent.BUTTON1_DOWN_MASK);}
             if(a.op.equals("drag")){
                 Point last=p;
                 for(int i=1;i<=25;i++){
                     Thread.sleep(14);check(active);require(MouseInfo.getPointerInfo().getLocation().distance(last)<3);
-                    last=new Point(p.x+(q.x-p.x)*i/25,p.y+(q.y-p.y)*i/25);r.mouseMove(last.x,last.y);
+                    last=new Point(p.x+(q.x-p.x)*i/25,p.y+(q.y-p.y)*i/25);r.mouseMove(last.x,last.y);snapAiCursor(last);
                 }
             }
         }finally{release();}

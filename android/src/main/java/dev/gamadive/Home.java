@@ -32,15 +32,114 @@ public final class Home extends Activity implements Port {
     final Runnable dismiss=()->{reply.setVisibility(View.GONE);if(overlayReply!=null)overlayReply.setVisibility(View.GONE);};
     final Runnable clearIdle=()->{if(!session.active())status.setText("");};
     View pill,review,ring;
+    BotCursorView aiCursor;
+    float lastCursorX=-1,lastCursorY=-1;
     TextView indicator;
     volatile String target="";
     volatile boolean starting,consent,background;
+    static final int ACCENT=0xff00c6ff;
+    Typeface boldResponseFont(){
+        try{return Typeface.create("sans-serif-black",Typeface.BOLD);}
+        catch(Exception e){return Typeface.create(Typeface.SANS_SERIF,Typeface.BOLD);}
+    }
+    android.graphics.drawable.GradientDrawable roundStroke(int color,int radius,int strokeColor,int strokeDp){
+        android.graphics.drawable.GradientDrawable bg=round(color,radius);
+        bg.setStroke(dp(strokeDp),strokeColor);
+        return bg;
+    }
+    class BotCursorView extends View {
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path arrow=new Path();
+        float pulse;
+        BotCursorView(){
+            super(Home.this);
+            float d=getResources().getDisplayMetrics().density;
+            arrow.moveTo(8*d,8*d);
+            arrow.lineTo(8*d,30*d);
+            arrow.lineTo(14*d,24*d);
+            arrow.lineTo(19*d,33*d);
+            arrow.lineTo(23*d,31*d);
+            arrow.lineTo(18*d,22*d);
+            arrow.lineTo(26*d,22*d);
+            arrow.close();
+        }
+        void ripple(){
+            pulse=1f;
+            android.animation.ValueAnimator a=android.animation.ValueAnimator.ofFloat(1f,0f);
+            a.setDuration(420);
+            a.addUpdateListener(an->{pulse=(float)an.getAnimatedValue();invalidate();});
+            a.start();
+        }
+        protected void onDraw(Canvas c){
+            super.onDraw(c);
+            float d=getResources().getDisplayMetrics().density;
+            if(pulse>0f){
+                float r=(8f+(1f-pulse)*22f)*d;
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(2.6f*d);
+                paint.setColor(Color.argb((int)(220*pulse),0,198,255));
+                c.drawCircle(8*d,8*d,r,paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x880a1428);
+            c.save();c.translate(1.2f*d,1.5f*d);c.drawPath(arrow,paint);c.restore();
+            paint.setShader(new LinearGradient(8*d,8*d,26*d,33*d,0xff00c6ff,0xff2067f5,Shader.TileMode.CLAMP));
+            c.drawPath(arrow,paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.8f*d);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setColor(WHITE);
+            c.drawPath(arrow,paint);
+        }
+    }
+    void animateCursor(float toX,float toY,boolean ripple){
+        runOnUiThread(()->{
+            if(!Settings.canDrawOverlays(this))return;
+            int size=dp(56);
+            int pad=dp(8);
+            if(aiCursor==null||!aiCursor.isAttachedToWindow()){
+                aiCursor=new BotCursorView();
+                WindowManager.LayoutParams lp=new WindowManager.LayoutParams(size,size,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+                lp.gravity=Gravity.TOP|Gravity.LEFT;
+                float startX=lastCursorX>=0?lastCursorX:Math.max(0,toX-dp(40));
+                float startY=lastCursorY>=0?lastCursorY:Math.max(0,toY-dp(40));
+                lp.x=Math.round(startX-pad);lp.y=Math.round(startY-pad);
+                try{getWindowManager().addView(aiCursor,lp);}catch(Exception e){aiCursor=null;return;}
+                lastCursorX=startX;lastCursorY=startY;
+            }
+            final float fromX=lastCursorX,fromY=lastCursorY;
+            android.animation.ValueAnimator anim=android.animation.ValueAnimator.ofFloat(0f,1f);
+            anim.setDuration(240);
+            anim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            anim.addUpdateListener(a->{
+                if(aiCursor==null||!aiCursor.isAttachedToWindow())return;
+                float f=(float)a.getAnimatedValue();
+                float nx=fromX+(toX-fromX)*f,ny=fromY+(toY-fromY)*f;
+                WindowManager.LayoutParams lp=(WindowManager.LayoutParams)aiCursor.getLayoutParams();
+                lp.x=Math.round(nx-pad);lp.y=Math.round(ny-pad);
+                try{getWindowManager().updateViewLayout(aiCursor,lp);}catch(Exception ignored){}
+                lastCursorX=nx;lastCursorY=ny;
+            });
+            anim.addListener(new android.animation.AnimatorListenerAdapter(){
+                public void onAnimationEnd(android.animation.Animator a){if(ripple&&aiCursor!=null)aiCursor.ripple();}
+            });
+            anim.start();
+        });
+    }
+    void hideCursor(){
+        runOnUiThread(()->{remove(aiCursor);aiCursor=null;lastCursorX=-1;lastCursorY=-1;});
+    }
     int dp(int n){return (int)(getResources().getDisplayMetrics().density*n);}
     LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
     LinearLayout column(){LinearLayout c=row();c.setOrientation(LinearLayout.VERTICAL);c.setPadding(dp(14),dp(14),dp(14),dp(14));return c;}
     TextView label(String s){TextView t=new TextView(this);t.setText(s);t.setTextSize(16);t.setTextColor(0xff142552);return t;}
     static final int INK=0xff1b2338,GRAY=0xff667288,WHITE=Color.WHITE;
     LinearLayout options,composer;
+    FrameLayout botOrb;
     Glyph primary,halt,collapse;
     ImageView mascot;
     ScrollView scroll;
@@ -103,19 +202,19 @@ public final class Home extends Activity implements Port {
     void fold(boolean small){
         compact=small;
         composer.setVisibility(small?View.GONE:View.VISIBLE);
-        mascot.setVisibility(small?View.VISIBLE:View.GONE);
+        botOrb.setVisibility(small?View.VISIBLE:View.GONE);
         if(small){options.setVisibility(View.GONE);history.setVisibility(View.GONE);input.clearFocus();
             getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);}
         
-        smallStop.setVisibility(small?View.VISIBLE:View.GONE);
+        smallStop.setVisibility(small&&session.active()?View.VISIBLE:View.GONE);
     }
     Glyph smallStop;
     void updateButtons(){
         boolean active=session.active(),typing=!input.getText().toString().trim().isEmpty();
         primary.mode(typing?"Send":active?"Disconnect voice":"Microphone");
         primary.setVisibility(active&&!typing&&!micBox.isChecked()?View.GONE:View.VISIBLE);
-        halt.mode(active?"Stop":"Close");collapse.setVisibility(active?View.VISIBLE:View.GONE);
-        if(!active&&compact)fold(false);
+        halt.mode(active?"Stop":"Close");collapse.setVisibility(View.VISIBLE);
+        if(smallStop!=null)smallStop.setVisibility(compact&&active?View.VISIBLE:View.GONE);
     }
     void send(){
         if(starting)return;
@@ -133,7 +232,19 @@ public final class Home extends Activity implements Port {
         scroll=new ScrollView(this);LinearLayout body=column();body.setGravity(Gravity.CENTER_HORIZONTAL);
         body.setPadding(dp(10),dp(10),dp(10),dp(18));scroll.addView(body);setContentView(scroll);
         w.setLayout(Math.min(dp(460),getResources().getDisplayMetrics().widthPixels),-2);
-        mascot=dot();mascot.setOnClickListener(v->fold(false));body.addView(mascot,dp(72),dp(70));mascot.setVisibility(View.GONE);
+        botOrb=new FrameLayout(this);
+        botOrb.setBackground(roundStroke(0xf0121c30,34,0xcc38bdf8,2));
+        botOrb.setElevation(dp(6));
+        botOrb.setContentDescription("GamaDive");
+        mascot=dot();
+        mascot.setPadding(dp(8),dp(8),dp(8),dp(8));
+        botOrb.addView(mascot,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        botOrb.setOnClickListener(v->fold(false));
+        botOrb.setOnHoverListener((v,event)->{
+            if(event.getActionMasked()==MotionEvent.ACTION_HOVER_ENTER)fold(false);
+            return false;
+        });
+        body.addView(botOrb,dp(64),dp(64));
         composer=row();composer.setPadding(dp(5),0,dp(6),0);
         composer.setBackground(round(0xfffcfdff,30));composer.setElevation(dp(5));
         ImageView handle=dot();handle.setOnClickListener(v->options.setVisibility(options.isShown()?View.GONE:View.VISIBLE));
@@ -181,8 +292,11 @@ public final class Home extends Activity implements Port {
         });
         option("Allow floating controls",()->{if(!session.active())startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));else status.setText("Stop before changing permissions");});
         LinearLayout.LayoutParams sheet=new LinearLayout.LayoutParams(-1,-2);sheet.topMargin=dp(10);body.addView(options,sheet);
-        body.addView(reply=bubble(),sheet);history=label("");history.setTextColor(INK);history.setBackground(round(WHITE,16));history.setPadding(dp(16),dp(14),dp(16),dp(14));
-        history.setVisibility(View.GONE);body.addView(history,sheet);updateButtons();
+        body.addView(reply=bubble(),sheet);history=label("");history.setTextColor(0xfff1f5f9);
+        history.setTypeface(boldResponseFont());history.setTextSize(15);
+        history.setBackground(roundStroke(0xf00e172a,18,0x8838bdf8,1));history.setPadding(dp(16),dp(14),dp(16),dp(14));
+        history.setVisibility(View.GONE);body.addView(history,sheet);
+        fold(true);updateButtons();
         
     }
     void field(LinearLayout box,String name,EditText value){
@@ -200,12 +314,17 @@ public final class Home extends Activity implements Port {
         model.setText(vault.prefs.getString("model",Session.MODEL));note.setHint("Private local note");
         try{note.setText(vault.get("note"));}catch(Exception e){status.setText("Cannot read note");}
         field(box,"AI Studio key",secret);field(box,"Live model",model);field(box,"Private note",note);
+        CheckBox autoStartBox=check("Start automatically on boot");
+        autoStartBox.setChecked(vault.prefs.getBoolean("autoStart",true));
+        box.addView(autoStartBox);
         ScrollView fields=new ScrollView(this);fields.addView(box);
-        box.addView(label("Audio and frames go to Google, use quota and can add latency. No local recordings."));
+        box.addView(label("Permissions are asked once at setup. Audio and frames go to Google."));
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("GamaDive settings").setView(fields).setPositiveButton("Save",(d,i)->{
             try{
                 if(secret.length()>0)vault.put("key",secret.getText().toString().trim());
-                vault.put("note",note.getText().toString());vault.prefs.edit().putString("model",model.getText().toString().trim()).apply();
+                vault.put("note",note.getText().toString());
+                vault.prefs.edit().putString("model",model.getText().toString().trim())
+                    .putBoolean("autoStart",autoStartBox.isChecked()).apply();
             }catch(Exception e){status.setText("Keystore unavailable");}
         }).setNeutralButton("Forget all",(d,i)->{vault.prefs.edit().clear().apply();session.clear();}).setNegativeButton("Cancel",null).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);dialog.getWindow().setBackgroundDrawable(round(WHITE,24));dialog.show();
@@ -222,15 +341,24 @@ public final class Home extends Activity implements Port {
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(POST_NOTIFICATIONS)!=PERMISSION_GRANTED)ask.add(POST_NOTIFICATIONS);
         if(!ask.isEmpty()){requestPermissions(ask.toArray(new String[0]),4);return;}
         if(!getSystemService(NotificationManager.class).areNotificationsEnabled()){status.setText("Enable notifications first");return;}
-        new AlertDialog.Builder(this).setMessage("Stream "+(mic?"microphone ":"")+(screen?"the entire screen ":"")+"to Google until stopped? Hide private data first.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Share",(d,i)->{
-                starting=true;
-                if(screen){
-                    consent=true;
-                    MediaProjectionManager m=getSystemService(MediaProjectionManager.class);
-                    Intent req=Build.VERSION.SDK_INT>=34?m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()):m.createScreenCaptureIntent();
-                    startActivityForResult(req,7);
-                }else launch(null);
+        Runnable proceed=()->{
+            starting=true;
+            if(screen){
+                consent=true;
+                MediaProjectionManager m=getSystemService(MediaProjectionManager.class);
+                Intent req=Build.VERSION.SDK_INT>=34?m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()):m.createScreenCaptureIntent();
+                startActivityForResult(req,7);
+            }else launch(null);
+        };
+        if(vault.prefs.getBoolean("oneTimeConsent",false)){
+            proceed.run();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("One-time permission")
+            .setMessage("Allow GamaDive to access your screen and microphone? You will only be asked this once.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Allow once",(d,i)->{
+                vault.prefs.edit().putBoolean("oneTimeConsent",true).apply();
+                proceed.run();
             }).show();
     }
     public void onRequestPermissionsResult(int r,String[] p,int[] grants){
@@ -269,7 +397,7 @@ public final class Home extends Activity implements Port {
     protected void onStop(){super.onStop();background=true;if(pill!=null)pill.setVisibility(View.VISIBLE);if(!consent&&capture==null&&session.active())stop("Paused in background");}
     protected void onResume(){super.onResume();background=false;if(pill!=null)pill.setVisibility(View.GONE);if(pill!=null&&!Settings.canDrawOverlays(this))stop("Overlay revoked");}
     public void onConfigurationChanged(Configuration cfg){super.onConfigurationChanged(cfg);getWindow().setLayout(Math.min(dp(460),getResources().getDisplayMetrics().widthPixels),-2);if(capture!=null)stop("Display changed • restart");}
-    protected void onDestroy(){if(current==this)current=null;session.dispose();ui.removeCallbacksAndMessages(null);super.onDestroy();}
+    protected void onDestroy(){if(current==this)current=null;hideCursor();session.dispose();ui.removeCallbacksAndMessages(null);super.onDestroy();}
     public void show(String s,String text){runOnUiThread(()->{
         boolean listening=s.startsWith("Listening")&&!status.getText().toString().startsWith("Listening");
         status.setText(s);history.setText(text);updateButtons();
@@ -310,9 +438,13 @@ public final class Home extends Activity implements Port {
     });}
     public String context(){Access a=Access.enabled;return a==null?"No accessibility":a.summary();}
     TextView bubble(){
-        TextView v=label("");v.setTextColor(INK);v.setTextSize(15);v.setLineSpacing(dp(2),1);
-        v.setMaxLines(5);v.setMaxWidth(dp(310));v.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        v.setPadding(dp(14),dp(10),dp(14),dp(10));v.setBackground(round(WHITE,16));v.setVisibility(View.GONE);return v;
+        TextView v=label("");v.setTextColor(WHITE);v.setTextSize(16);v.setLineSpacing(dp(3),1);
+        v.setTypeface(boldResponseFont());
+        v.setMaxLines(6);v.setMaxWidth(dp(330));v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        v.setPadding(dp(16),dp(12),dp(16),dp(12));
+        v.setBackground(roundStroke(0xf20e172a,18,0xcc38bdf8,2));
+        v.setElevation(dp(8));
+        v.setVisibility(View.GONE);return v;
     }
     void movable(View grip,boolean floating){
         grip.setOnTouchListener(new View.OnTouchListener(){
@@ -339,6 +471,7 @@ public final class Home extends Activity implements Port {
     public void endCapture(){
         AudioRecord r=recorder;recorder=null;if(r!=null){try{r.stop();}catch(Exception ignored){}r.release();}
         Capture c=capture;capture=null;if(c!=null)c.finishCapture();
+        hideCursor();
         runOnUiThread(()->{remove(pill);pill=null;indicator=null;overlayReply=null;});
     }
     public boolean requiresConsent(){return true;}
@@ -392,14 +525,28 @@ public final class Home extends Activity implements Port {
     public void execute(Action a,BooleanSupplier valid)throws Exception{
         Thread.sleep(200);Capture c=capture;Access service=Access.enabled;
         if(c==null||service==null||!valid.getAsBoolean()||!target.equals(service.current()))throw new SecurityException();
+        int px=Action.pixel(a.x,0,c.width),py=Action.pixel(a.y,0,c.height);
         if(a.op.equals("mark")){
+            animateCursor(px,py,true);
             runOnUiThread(()->{
                 if(!valid.getAsBoolean())return;
-                TextView v=label("◎");v.setTextColor(0xff0077ff);v.setTextSize(34);ring=v;
-                try{overlay(v,Gravity.TOP|Gravity.LEFT,Action.pixel(a.x,0,c.width)-dp(17),Action.pixel(a.y,0,c.height)-dp(20),true);
+                TextView v=label("◎");v.setTextColor(0xff00c6ff);v.setTextSize(34);ring=v;
+                try{overlay(v,Gravity.TOP|Gravity.LEFT,px-dp(17),py-dp(20),true);
                     v.postDelayed(()->remove(v),950);}catch(Exception e){stop("Overlay revoked");}
             });
-        }else{if(!background||!target.equals(observedApp))throw new SecurityException();service.act(a,target,c.width,c.height,valid,overlayBounds());}
+        }else{
+            if(!background||!target.equals(observedApp))throw new SecurityException();
+            if(!a.op.equals("type")){
+                animateCursor(px,py,true);
+                Thread.sleep(260);
+            }
+            service.act(a,target,c.width,c.height,valid,overlayBounds());
+            if(a.op.equals("drag")){
+                animateCursor(Action.pixel(a.x2,0,c.width),Action.pixel(a.y2,0,c.height),false);
+            }else if(a.op.equals("scroll")){
+                animateCursor(px,Math.max(1,Math.min(c.height-2,py-a.amount*c.height/10)),false);
+            }
+        }
         c.invalidate();
     }
 }
