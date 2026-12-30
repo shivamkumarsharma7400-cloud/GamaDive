@@ -45,9 +45,8 @@ public final class Desktop extends WindowsControl {
     };
     final javax.swing.Timer expire=new javax.swing.Timer(15000,e->callout(""));
     final javax.swing.Timer idle=new javax.swing.Timer(3200,e->{if(!session.active())notice("");});
-    final javax.swing.Timer autoCollapse=new javax.swing.Timer(4500,e->{
-        if(!folded&&!session.active()&&prompt.getText().isBlank()&&!more.isVisible()&&!hovering)compact(true);
-    });
+    boolean hovering;
+    javax.swing.Timer autoCollapse;
     final JPanel botButton=new JPanel(new BorderLayout()){
         protected void paintComponent(Graphics g){
             Graphics2D x=(Graphics2D)g.create();
@@ -65,7 +64,6 @@ public final class Desktop extends WindowsControl {
         }
     };
     final JLabel botImage=new JLabel(asset("dot3",48),SwingConstants.CENTER);
-    boolean hovering;
     final Tool share=new Tool("Screen control",()->{
         if(session.active()){notice("Stop before changing mode");return;}
         screen.doClick();
@@ -180,7 +178,7 @@ public final class Desktop extends WindowsControl {
             bar.add(tools,"East");top.add(bar,"North");badge.add(status);
             top.add(strip,"South");
         }
-        refresh();resize();if(!small){window.setFocusableWindowState(true);prompt.requestFocusInWindow();autoCollapse.restart();}
+        refresh();resize();if(!small){window.setFocusableWindowState(true);prompt.requestFocusInWindow();if(autoCollapse!=null)autoCollapse.restart();}
     }
     void refresh(){
         boolean active=session.active(), typing=!prompt.getText().trim().isEmpty();
@@ -207,6 +205,10 @@ public final class Desktop extends WindowsControl {
         top.revalidate();top.repaint();
     }
     void open(){
+        autoCollapse=new javax.swing.Timer(4500,e->{
+            if(!folded&&!session.active()&&prompt.getText().isBlank()&&!more.isVisible()&&!hovering)compact(true);
+        });
+        autoCollapse.setRepeats(false);
         screen.setSelected(prefs.getBoolean("screenConsent",true));
         screen.addActionListener(e->{last="";refresh();resize();});
         window.setUndecorated(true);window.setAlwaysOnTop(true);window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
