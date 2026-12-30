@@ -58,8 +58,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - run: echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - run: gradle :android:assembleDebug :android:lintDebug
+      - run: gradle -Dorg.gradle.jvmargs=-Xmx3g :android:assembleDebug :android:lintDebug
       - name: Check signature and package identity
         run: |
           apk=android/build/outputs/apk/debug/android-debug.apk
@@ -83,5 +84,6 @@ jobs:
           sleep 5
           adb shell pidof dev.gamadive
           adb shell uiautomator dump /sdcard/window.xml
-          adb shell cat /sdcard/window.xml | grep -q "Ready • capture off"
+          adb shell cat /sdcard/window.xml | grep "Ready • capture off"
           adb emu kill
+
