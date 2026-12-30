@@ -14,3 +14,7 @@ Scope is the public desktop assistant named in the brief. REA skill v64 guided e
 | Mobile equivalent, task queue, notes, cloud architecture, precision | Unresolved in inspected sections | Independent Android and shared session design from the brief. No inference about competitor internals |
 
 Follow-up runtime study requires authorized access to an actual session or user-supplied recordings. Measure timing on a benign task and log differences from E1–E3. Ask before installing any new analysis software.
+
+## E4 • public interactive preview
+
+The Get started walkthrough in E1 showed an expanded translucent blue rounded input with white text, a waveform and circular stop control. Compact listening showed an assistant symbol above a short status capsule. This was a documentation preview, not an installed Windows or Android reference client. GamaDive uses its own Dot, a three-dot menu, explicit screen opt-in and native Android adaptations. The square ends capture as well as cancelling work.

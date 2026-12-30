@@ -43,6 +43,11 @@ jobs:
           if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0) { throw 'EXE smoke failed' }
       - uses: actions/upload-artifact@v4
         with:
+          name: Windows-UI
+          path: windows-ui.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
           name: GamaDive-Windows-x64
           path: windows/build/package/
           if-no-files-found: error
@@ -91,6 +96,13 @@ jobs:
           adb shell pidof dev.gamadive
           adb shell uiautomator dump /sdcard/window.xml
           adb shell cat /sdcard/window.xml | grep "Ready • capture off"
+          adb exec-out screencap -p > android-ui.png
           adb emu kill
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-UI
+          path: android-ui.png
+          if-no-files-found: error
+
 
 

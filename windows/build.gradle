@@ -1,6 +1,7 @@
 plugins { id 'application' }
 dependencies {
     implementation project(':core')
+    implementation 'com.formdev:flatlaf:3.5.4'
     implementation 'net.java.dev.jna:jna-platform:5.16.0'
 }
 application { mainClass = 'dev.gamadive.Desktop' }
@@ -13,3 +14,4 @@ tasks.register('bundle', Exec) {
       '--main-jar','windows.jar','--main-class',application.mainClass.get(),'--icon','branding/gamadive.ico',
       '--dest','windows/build/package','--add-modules','java.base,java.desktop,java.logging,java.naming,java.sql,jdk.crypto.ec,jdk.unsupported'
 }
+
