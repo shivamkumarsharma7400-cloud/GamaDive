@@ -11,3 +11,7 @@ local.properties
 .agents/
 *.hprof
 benchmark/local*.csv
+/Dots/
+/Transparent/
+/logo/
+downloads/

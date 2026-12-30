@@ -1,0 +1,1 @@
+<resources><string name="disclosure">Optional GamaDive controls. Checks the foreground app and focused field, and performs a tap, swipe or text replacement only after confirmation. Shared screen frames go to Google during screen sessions. Disable here at any time.</string></resources>
