@@ -155,7 +155,11 @@ public final class Home extends Activity implements Port {
             public void onTextChanged(CharSequence s,int i,int j,int k){}
         });
         LinearLayout badge=row();badge.setBackground(round(0xe6222530,25));badge.setPadding(dp(14),0,dp(10),0);
-        status=label("Ready • capture off");status.setTextSize(13);status.setTextColor(WHITE);status.setPadding(0,dp(9),dp(4),dp(9));
+        status=label("");badge.setVisibility(View.GONE);status.addTextChangedListener(new android.text.TextWatcher(){
+            public void afterTextChanged(android.text.Editable e){badge.setVisibility(e.length()>0?View.VISIBLE:View.GONE);}
+            public void beforeTextChanged(CharSequence s,int i,int j,int k){}
+            public void onTextChanged(CharSequence s,int i,int j,int k){}
+        });status.setTextSize(13);status.setTextColor(WHITE);status.setPadding(0,dp(9),dp(4),dp(9));
         badge.addView(status,new LinearLayout.LayoutParams(0,-2,1));
         badge.addView(smallStop=new Glyph("Stop",()->stop("Stopped")));
         smallStop.setVisibility(View.GONE);badge.setOnClickListener(v->fold(false));
@@ -351,4 +355,5 @@ public final class Home extends Activity implements Port {
         c.invalidate();
     }
 }
+
 

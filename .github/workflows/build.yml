@@ -89,20 +89,36 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-snapshot -no-audio -gpu swiftshader -no-boot-anim &
           timeout 300 adb wait-for-device
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
-          adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
           adb install android/build/outputs/apk/debug/android-debug.apk
           adb shell am start -W dev.gamadive/.Home
           sleep 5
           adb shell pidof dev.gamadive
           adb shell uiautomator dump /sdcard/window.xml
-          adb shell cat /sdcard/window.xml | grep "Ready • capture off"
+          adb shell cat /sdcard/window.xml | grep "Talk or type"
           adb exec-out screencap -p > android-ui.png
+          python3 - <<'PY'
+          import subprocess as sp
+          import xml.etree.ElementTree as ET
+          import re
+          def tap(label):
+              sp.run(["adb","shell","uiautomator","dump","/sdcard/window.xml"],check=True)
+              tree=ET.fromstring(sp.check_output(["adb","exec-out","cat","/sdcard/window.xml"]))
+              element=next(n for n in tree.iter("node") if label in (n.get("content-desc"),n.get("text")))
+              x,y,r,b=map(int,re.findall(r"\d+",element.get("bounds")))
+              sp.run(["adb","shell","input","tap",str((x+r)//2),str((y+b)//2)],check=True)
+          tap("Options")
+          tap("Settings")
+          PY
+          adb shell uiautomator dump /sdcard/settings.xml
+          adb shell cat /sdcard/settings.xml | grep "GamaDive settings"
           adb emu kill
       - uses: actions/upload-artifact@v4
         with:
           name: Android-UI
           path: android-ui.png
           if-no-files-found: error
+
 
 
 

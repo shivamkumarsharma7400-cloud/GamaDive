@@ -99,8 +99,8 @@ public final class Desktop extends WindowsControl {
             public void mousePressed(MouseEvent e){offset=e.getLocationOnScreen();offset.translate(-window.getX(),-window.getY());}
             public void mouseDragged(MouseEvent e){
                 Rectangle area=window.getGraphicsConfiguration().getBounds();
-                window.setLocation(Math.max(area.x,Math.min(e.getXOnScreen()-offset,area.x+area.width-window.getWidth())),
-                    Math.max(area.y,Math.min(e.getYOnScreen()-offset,area.y+area.height-window.getHeight())));
+                window.setLocation(Math.max(area.x,Math.min(e.getXOnScreen()-offset.x,area.x+area.width-window.getWidth())),
+                    Math.max(area.y,Math.min(e.getYOnScreen()-offset.y,area.y+area.height-window.getHeight())));
             }
         };c.addMouseListener(d);c.addMouseMotionListener(d);
     }
@@ -136,16 +136,17 @@ public final class Desktop extends WindowsControl {
         if(label.isBlank()&&screen.isSelected())label="Screen sharing selected";
         status.setText(label);status.setToolTipText(label);
         badge.setVisible(!label.isBlank());
-        int width=folded?Math.max(158,Math.min(360,status.getPreferredSize().width+94)):420;
+        int width=folded?Math.max(158,Math.min(390,status.getPreferredSize().width+104)):420;
         top.setPreferredSize(new Dimension(width,(folded?64:62)+(badge.isVisible()?51:0)));
         bar.setPreferredSize(new Dimension(420,68));
         top.revalidate();top.repaint();
     }
     void open(){
+        screen.addActionListener(e->{last="";refresh();resize();});
         window.setUndecorated(true);window.setAlwaysOnTop(true);window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         window.setIconImage(asset("logo",96).getImage());
         window.setBackground(new Color(0,0,0,0));
-        prompt.setFont(new Font("Dialog",Font.BOLD,17));prompt.setForeground(Color.WHITE);
+        prompt.setFont(new Font("Dialog",Font.BOLD,17));prompt.setForeground(Color.WHITE);prompt.setBackground(new Color(0,0,0,0));
         prompt.setCaretColor(Color.WHITE);prompt.setOpaque(false);prompt.setBorder(new EmptyBorder(0,5,0,1));
         prompt.addActionListener(e->send());
         prompt.getDocument().addDocumentListener(new DocumentListener(){
