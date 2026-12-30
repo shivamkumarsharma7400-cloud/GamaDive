@@ -23,3 +23,26 @@ jobs:
         with:
           name: test-report
           path: core/build/reports/tests
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17.0.14+7'
+          architecture: x64
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: gradle -PdesktopOnly :windows:bundle
+      - name: Launch packaged app without capture
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath windows/build/package/GamaDive/GamaDive.exe -ArgumentList '--smoke' -PassThru -WindowStyle Hidden
+          if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0) { throw 'EXE smoke failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GamaDive-Windows-x64
+          path: windows/build/package/
+          if-no-files-found: error
