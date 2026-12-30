@@ -176,7 +176,7 @@ public final class Home extends Activity implements Port {
         Capture c=capture;capture=null;if(c!=null)c.finishCapture();
         runOnUiThread(()->{remove(pill);pill=null;indicator=null;});
     }
-    public boolean requiresConsent(){return capture!=null;}
+    public boolean requiresConsent(){return true;}
     public byte[] frame()throws Exception{
         Capture c=capture;
         if(c==null||!getSystemService(PowerManager.class).isInteractive()||getSystemService(KeyguardManager.class).isKeyguardLocked()
@@ -218,5 +218,6 @@ public final class Home extends Activity implements Port {
                     v.postDelayed(()->remove(v),950);}catch(Exception e){stop("Overlay revoked");}
             });
         }else service.act(a,target,c.width,c.height,valid);
+        c.invalidate();
     }
 }

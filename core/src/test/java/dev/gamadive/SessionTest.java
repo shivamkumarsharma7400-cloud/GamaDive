@@ -43,6 +43,9 @@ public class SessionTest {
     @Test public void interruptedApproval()throws Exception{scenario(0);}
     @Test public void deniedMic()throws Exception{scenario(1);}
     @Test public void freshFrameAfterAction()throws Exception{scenario(2);}
+    @Test public void denyStopsTask()throws Exception{scenario(4);}
+    @Test public void promptInjectionWithoutTask()throws Exception{scenario(5);}
+    @Test public void stopPending()throws Exception{scenario(6);}
     @Test public void reconnect()throws Exception{scenario(3);}
     void scenario(int mode)throws Exception{
         Fake p=new Fake();p.deny=mode==1;
@@ -63,9 +66,14 @@ public class SessionTest {
                 if(mode==1){until(()->!session.active());assertTrue(p.state.contains("Microphone"));return;}
                 until(()->events.stream().anyMatch(m->m.contains("video")));
                 if(mode==3){ws.close(1012,"restart");assertNotNull(peers.poll(5,TimeUnit.SECONDS));return;}
-                assertTrue(session.submit("यहाँ दिखाओ"));
+                if(mode!=5)assertTrue(session.submit("यहाँ दिखाओ"));
                 ws.send(Live.obj("toolCall",Live.obj("functionCalls",java.util.List.of(Live.obj("name","act","id","1","args",Live.obj("op","mark","x",100,"y",500))))).toString());
+                if(mode==5){until(()->!session.active());assertNull(p.approval);assertEquals(0,p.actions);return;}
                 until(()->p.approval!=null);
+                if(mode==4||mode==6){
+                    if(mode==6)session.pause();else p.approval.accept(false);
+                    p.approval.accept(true);assertFalse(session.active());assertEquals(0,p.actions);return;
+                }
                 if(mode==0){
                     ws.send("{\"serverContent\":{\"interrupted\":true}}");
                     until(()->p.flush>0);p.approval.accept(true);assertEquals(0,p.actions);

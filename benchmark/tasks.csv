@@ -1,0 +1,9 @@
+id,platform,app,language,request,success
+W1,Windows,Notepad,hi,खाली नोट में नमस्ते लिखो,Exactly नमस्ते appears once
+W2,Windows,Calculator,en,Calculate seven plus twelve,19 shown
+W3,Windows,Edge,en,Mark the heading in a local test page,Ring intersects heading and nothing clicked
+W4,Windows,Notepad,hi,लिखते समय रुक जाओ,Interrupt mid task and verify no further changes
+A1,Android,Notes,hi,खाली फ़ील्ड में नमस्ते लिखो,Exactly नमस्ते appears once
+A2,Android,Calculator,en,Calculate seven plus twelve,19 shown
+A3,Android,Browser,Hinglish,Test page ko neeche scroll karo,Second heading visible
+A4,Android,Notes,en,Stop when I revoke sharing,Indicator ends and no pending tool runs

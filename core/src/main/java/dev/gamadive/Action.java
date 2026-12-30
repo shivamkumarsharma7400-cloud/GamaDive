@@ -20,6 +20,7 @@ public final class Action {
         return n;
     }
     public Action(JsonObject args) {
+        if(!args.getAsJsonPrimitive("op").isString())throw new IllegalArgumentException();
         op=args.get("op").getAsString();
         if (!fields.containsKey(op) || !args.keySet().equals(Set.of(("op "+fields.get(op)).split(" ")))) throw new IllegalArgumentException();
         x=integer(args,"x",0,1000); y=integer(args,"y",0,1000);
@@ -28,7 +29,7 @@ public final class Action {
         if(op.equals("scroll") && amount==0) throw new IllegalArgumentException();
         if(args.has("text") && !args.getAsJsonPrimitive("text").isString()) throw new IllegalArgumentException();
         text=args.has("text")?args.get("text").getAsString():"";
-        if(text.length()>160 || text.matches(".*[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}].*") ||
+        if(text.length()>160 || text.matches("(?s).*[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}].*") ||
            (args.has("text") && text.trim().isEmpty()) || (op.equals("key")&&!keys.contains(text))) throw new IllegalArgumentException();
         preview=args.toString();
     }

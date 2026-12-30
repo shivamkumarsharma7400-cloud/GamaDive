@@ -32,8 +32,8 @@ final class Live extends WebSocketListener {
         ws.send(obj("setup",setup).toString());
     }
     boolean send(JsonObject data){return socket!=null && socket.queueSize()<512000 && socket.send(data.toString());}
-    void media(String kind,String mime,byte[] bytes){
-        send(obj("realtimeInput",obj(kind,obj("mimeType",mime,"data",Base64.getEncoder().encodeToString(bytes)))));
+    boolean media(String kind,String mime,byte[] bytes){
+        return send(obj("realtimeInput",obj(kind,obj("mimeType",mime,"data",Base64.getEncoder().encodeToString(bytes)))));
     }
     void close(){if(socket!=null)socket.cancel();}
     @Override public void onMessage(WebSocket s,ByteString b){onMessage(s,b.utf8());}

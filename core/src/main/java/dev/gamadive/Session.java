@@ -13,7 +13,7 @@ public final class Session {
         Thread t=new Thread(r,"GamaDive");t.setDaemon(true);return t;});
     private Live live;
     private String key,model,history="",state="Idle";
-    private boolean mic,screen,ready,busy;
+    private boolean mic,screen,ready,busy,requested;
     private int attempts,steps;
     private volatile long generation;
     private long observed;
@@ -50,7 +50,7 @@ public final class Session {
         generation++;pending=null;port.release();port.silence();
     }
     private void disconnect(){
-        ready=false;busy=false;observed=0;queue.clear();cancel();
+        ready=false;busy=false;requested=false;observed=0;queue.clear();cancel();
         if(frames!=null)frames.cancel(false);
         port.endCapture();
         if(live!=null)live.close();
@@ -64,7 +64,7 @@ public final class Session {
     synchronized void lost(Live l,int code){
         if(l!=live)return;
         int seconds=delay(attempts++);
-        if(code==400||code==401||code==403||code==1008||seconds<0||screen&&port.requiresConsent()){
+        if(code==400||code==401||code==403||code==1008||seconds<0||(screen||mic)&&port.requiresConsent()){
             stop("Disconnected "+code+" • check key, quota, network and consent");return;
         }
         disconnect();
@@ -77,7 +77,7 @@ public final class Session {
         if(!ready||msg.isEmpty()||msg.length()>2000||queue.size()>=5){status("Wait for Live • max 2000 chars / 5 queued");return false;}
         if(busy){queue.add(msg);status(state);return true;}
         if(!live.send(obj("realtimeInput",obj("text",msg)))){status("Network busy • retry");return false;}
-        busy=true;steps=0;append("\nYou  "+msg+"\n");status("Working");return true;
+        requested=true;busy=true;steps=0;append("\nYou  "+msg+"\n");status("Working");return true;
     }
     private void frame(Live l){
         try{
@@ -86,7 +86,7 @@ public final class Session {
             synchronized(this){
                 if(l!=live||!ready)return;
                 if(jpeg==null){observed=0;return;}
-                l.media("video","image/jpeg",jpeg);observed=System.nanoTime();
+                observed=l.media("video","image/jpeg",jpeg)?System.nanoTime():0;
             }
         }catch(Exception ex){synchronized(this){if(l==live)stop("Screen unavailable • stopped");}}
     }
@@ -104,10 +104,11 @@ public final class Session {
         if(!ready)return;
         JsonObject content=event.getAsJsonObject("serverContent");
         if(event.has("toolCallCancellation")||content!=null&&content.has("interrupted")&&content.get("interrupted").getAsBoolean()){
-            cancel();busy=false;queue.clear();status("Interrupted");return;
+            cancel();requested=false;busy=false;queue.clear();status("Interrupted");return;
         }
         if(content!=null){
             if(content.has("inputTranscription")){
+                if(mic&&!content.getAsJsonObject("inputTranscription").get("text").getAsString().trim().isEmpty())requested=true;
                 busy=true;append("\nYou  "+content.getAsJsonObject("inputTranscription").get("text").getAsString()+"\n");
             }
             if(content.has("outputTranscription"))append(content.getAsJsonObject("outputTranscription").get("text").getAsString());
@@ -120,14 +121,14 @@ public final class Session {
                 }
             }
             if(content.has("turnComplete")&&content.get("turnComplete").getAsBoolean()&&pending==null){
-                busy=false;status(mic?"Listening":"Live");if(!queue.isEmpty())submit(queue.remove());
+                requested=false;busy=false;status(mic?"Listening":"Live");if(!queue.isEmpty())submit(queue.remove());
             }
         }
         if(event.has("toolCall")){
             JsonArray calls=event.getAsJsonObject("toolCall").getAsJsonArray("functionCalls");
             if(calls.size()!=1||pending!=null){stop("Multiple actions blocked");return;}
             JsonObject call=calls.get(0).getAsJsonObject();
-            if(!screen||!fresh()||++steps>8||!"act".equals(call.get("name").getAsString())){
+            if(!requested||!screen||!fresh()||++steps>8||!"act".equals(call.get("name").getAsString())){
                 stop("Action blocked • need fresh screen or new task");return;
             }
             Action a;
@@ -150,9 +151,9 @@ public final class Session {
             try{
                 if(run!=generation)return;
                 port.execute(a,()->run==generation);
-                Thread.sleep(450);
+                Thread.sleep(1000);
                 if(run!=generation)return;
-                synchronized(this){observed=0;}
+                synchronized(this){if(run!=generation)return;observed=0;}
                 frame(l);
                 synchronized(this){
                     if(run!=generation)return;

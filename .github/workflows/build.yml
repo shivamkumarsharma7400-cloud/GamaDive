@@ -73,12 +73,18 @@ jobs:
           if-no-files-found: error
       - name: Install and launch without granting permissions
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           sudo chown "$USER" /dev/kvm
-          sdkmanager "system-images;android-35;google_apis;x86_64"
-          echo no | avdmanager create avd -n smoke -k "system-images;android-35;google_apis;x86_64"
-          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-snapshot -no-audio -gpu swiftshader_indirect -no-boot-anim &
+          sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd -f -n smoke --device pixel_6 -k "system-images;android-35;google_apis;x86_64"
+          emulator -list-avds
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-snapshot -no-audio -gpu swiftshader -no-boot-anim &
           timeout 300 adb wait-for-device
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
           adb install android/build/outputs/apk/debug/android-debug.apk
           adb shell am start -W dev.gamadive/.Home
           sleep 5
@@ -86,4 +92,5 @@ jobs:
           adb shell uiautomator dump /sdcard/window.xml
           adb shell cat /sdcard/window.xml | grep "Ready • capture off"
           adb emu kill
+
 

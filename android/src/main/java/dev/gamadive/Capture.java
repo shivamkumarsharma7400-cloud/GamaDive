@@ -15,8 +15,8 @@ public final class Capture extends Service {
     private MediaProjection projection;
     private VirtualDisplay display;
     private ImageReader reader;
-    private volatile byte[] last;
-    private volatile long stamp;
+    private long minTimestamp;
+    synchronized void invalidate(){minTimestamp=System.nanoTime();}
     int width,height;
     boolean running;
     public IBinder onBind(Intent i){return null;}
@@ -60,9 +60,9 @@ public final class Capture extends Service {
     synchronized byte[] read()throws IOException{
         if(reader==null||!running)throw new IOException();
         try(Image img=reader.acquireLatestImage()){
-            if(img==null){
-                if(SystemClock.elapsedRealtime()-stamp>2500)return null;
-                return last;
+            if(img==null||img.getTimestamp()<=minTimestamp){
+                
+                return null;
             }
             Image.Plane plane=img.getPlanes()[0];
             Bitmap padded=Bitmap.createBitmap(plane.getRowStride()/plane.getPixelStride(),height,Bitmap.Config.ARGB_8888);
@@ -76,7 +76,7 @@ public final class Capture extends Service {
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             b.compress(Bitmap.CompressFormat.JPEG,72,out);
             b.recycle();if(b!=clipped)clipped.recycle();if(clipped!=padded)padded.recycle();
-            stamp=SystemClock.elapsedRealtime();return last=out.toByteArray();
+            return out.toByteArray();
         }
     }
     synchronized void finishCapture(){
@@ -84,7 +84,7 @@ public final class Capture extends Service {
         if(display!=null)display.release();
         if(reader!=null)reader.close();
         if(projection!=null)projection.stop();
-        display=null;reader=null;projection=null;last=null;
+        display=null;reader=null;projection=null;
         stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
     public void onDestroy(){if(running)Home.stop("Sharing stopped");finishCapture();super.onDestroy();}
