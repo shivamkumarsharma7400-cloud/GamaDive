@@ -1,0 +1,5 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { mavenCentral(); google() } }
+rootProject.name = 'GamaDive'
+include 'core','windows'
+if (!providers.gradleProperty('desktopOnly').isPresent()) include 'android'

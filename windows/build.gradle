@@ -1,0 +1,15 @@
+plugins { id 'application' }
+dependencies {
+    implementation project(':core')
+    implementation 'net.java.dev.jna:jna-platform:5.16.0'
+}
+application { mainClass = 'dev.gamadive.Desktop' }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+sourceSets.main.resources.srcDir '../branding'
+tasks.register('bundle', Exec) {
+    dependsOn installDist
+    workingDir rootDir
+    commandLine 'jpackage','--type','app-image','--name','GamaDive','--input','windows/build/install/windows/lib',
+      '--main-jar','windows.jar','--main-class',application.mainClass.get(),'--icon','branding/gamadive.ico',
+      '--dest','windows/build/package','--add-modules','java.base,java.desktop,java.logging,java.naming,java.sql,jdk.crypto.ec,jdk.unsupported'
+}
