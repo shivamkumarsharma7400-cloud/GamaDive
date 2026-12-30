@@ -43,7 +43,7 @@ public final class Session {
         long tick=++deadline;
         clock.schedule(()->{synchronized(this){
             if(live!=null&&tick==deadline&&busy)stop("Timed out • check the screen and retry");
-        }},40,TimeUnit.SECONDS);
+        }},70,TimeUnit.SECONDS);
     }
     public synchronized void start(String secret,String name,boolean voice,boolean share){
         if(active())return;
@@ -202,7 +202,7 @@ public final class Session {
             pending=id;reply="";port.callout("");
             long token=++generation;
             status("Waiting for approval • "+a.op);
-            clock.schedule(()->{synchronized(this){if(generation==token&&pending!=null)stop("Approval expired");}},20,TimeUnit.SECONDS);
+            clock.schedule(()->{synchronized(this){if(generation==token&&pending!=null)stop("Approval expired");}},45,TimeUnit.SECONDS);
             port.approve(a,yes->decide(token,id,a,yes));return;
         }
         if(content!=null&&content.has("turnComplete")&&content.get("turnComplete").getAsBoolean()&&pending==null&&busy){
@@ -226,7 +226,7 @@ public final class Session {
     private boolean fresh(){return observed!=0&&System.nanoTime()-observed<TimeUnit.SECONDS.toNanos(4);}
     private synchronized void decide(long token,String id,Action a,boolean yes){
         if(token!=generation||pending==null)return;
-        if(!yes){stop("Denied • stopped");return;}
+        if(!yes){stop("Denied or focus changed • stopped");return;}
         long run=++generation;
         status("Working • "+a.op);
         Live l=live;

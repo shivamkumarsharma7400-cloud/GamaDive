@@ -73,7 +73,7 @@ public final class Desktop extends WindowsControl {
                 b.setColor(new Color(15,29,62,3+(10-i)*2));
                 b.fillRoundRect(10-i,9-i/2,w+i*2,h+i*2,h+i*2,h+i*2);
             }
-            b.setColor(dark?new Color(31,46,64,247):new Color(252,253,255,253));
+            b.setColor(dark?new Color(31,46,64,247):new Color(252,253,255,255));
             b.fillRoundRect(10,6,w,h,h,h);
             b.setColor(new Color(213,222,232));b.drawRoundRect(10,6,w-1,h-1,h,h);b.dispose();
         }
@@ -201,6 +201,7 @@ public final class Desktop extends WindowsControl {
         
     }
     void history(){more.setVisible(!more.isVisible());call.setVisible(false);resize();}
+    Window composer(){return window;}
     public void handoff(){
         SwingUtilities.invokeLater(()->{
             if(!session.active())return;
@@ -317,7 +318,7 @@ public final class Desktop extends WindowsControl {
         if((useMic||screen.isSelected())&&JOptionPane.showConfirmDialog(window,
             "Stream "+(useMic?"microphone ":"")+(screen.isSelected()?"display "+(monitors.getSelectedIndex()+1):"")+" to Google? Close sensitive windows first.",
             "Start GamaDive",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)!=0)return;
-        if(screen.isSelected()&&!exclude(window)){notice("Cannot hide overlay • check Windows capture");return;}
+        
         voice=useMic;
         waiting=useMic?"":prompt.getText();
         session.start(k,prefs.get("model",Session.MODEL),voice,screen.isSelected());

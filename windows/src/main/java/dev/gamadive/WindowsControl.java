@@ -22,13 +22,19 @@ abstract class WindowsControl implements Port {
     volatile HWND observedWindow;
     volatile long capturedAt;
     volatile JWindow marker;
-    interface Affinity extends com.sun.jna.win32.StdCallLibrary {
-        Affinity API=com.sun.jna.Native.load("user32",Affinity.class);
-        boolean SetWindowDisplayAffinity(HWND h,int flags);
+    abstract Window composer();
+    static void mask(BufferedImage img,Rectangle displayArea,Rectangle overlay){
+        Rectangle cover=overlay.intersection(displayArea);
+        if(cover.isEmpty())return;
+        Graphics2D painter=img.createGraphics();
+        painter.setColor(Color.BLACK);
+        painter.fillRect(cover.x-displayArea.x,cover.y-displayArea.y,cover.width,cover.height);
+        painter.dispose();
     }
-    static boolean exclude(Window w){
-        try{return Affinity.API.SetWindowDisplayAffinity(new HWND(com.sun.jna.Native.getComponentPointer(w)),0x11);}
-        catch(Throwable unsupported){return false;}
+    static java.util.List<Rectangle> overlays(){
+        java.util.List<Rectangle> list=new java.util.ArrayList<>();
+        for(Window w:Window.getWindows())if(w.isShowing())list.add(w.getBounds());
+        return list;
     }
     public String capabilities(){return "Windows click, move, drag, scroll, type, key, shortcut, openChrome, mark";}
     public String context(){return isChrome()?"Chrome foreground.":"Check the foreground app visually.";}
@@ -52,7 +58,10 @@ abstract class WindowsControl implements Port {
     public byte[] frame()throws Exception{
         Rectangle bounds=display.getDefaultConfiguration().getBounds();
         HWND front=focused();
+        java.util.List<Rectangle> visibleBefore=overlays();
         BufferedImage img=new Robot(display).createScreenCapture(bounds);
+        if(!visibleBefore.equals(overlays()))return null;
+        for(Rectangle cover:visibleBefore)mask(img,bounds,cover);
         int w=Math.min(1152,img.getWidth()), h=w*img.getHeight()/img.getWidth();
         BufferedImage small=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
         Graphics2D g=small.createGraphics();g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
@@ -73,14 +82,14 @@ abstract class WindowsControl implements Port {
         ring.setContentPane(new JComponent(){protected void paintComponent(Graphics g){
             g.setColor(new Color(0,187,235));((Graphics2D)g).setStroke(new BasicStroke(4));g.drawOval(4,4,40,40);
         }});
-        ring.setBounds(p.x-24,p.y-24,50,50);ring.setVisible(true);exclude(ring);
+        ring.setBounds(p.x-24,p.y-24,50,50);ring.setVisible(true);
         Timer t=new Timer(850,e->ring.dispose());t.setRepeats(false);t.start();
     }
     public void approve(Action a,Consumer<Boolean> answer){
         target=observedWindow;
         SwingUtilities.invokeLater(()->{
-            if(target==null||!target.equals(focused())){answer.accept(false);return;}
-            JWindow dialog=review=new JWindow();dialog.setAlwaysOnTop(true);dialog.setFocusableWindowState(false);
+            if(target==null)return;if(!target.equals(focused())){answer.accept(false);return;}
+            JWindow dialog=review=new JWindow(composer());dialog.setAlwaysOnTop(true);dialog.setFocusableWindowState(false);
             JPanel box=new JPanel(new BorderLayout(4,4));
             box.setBorder(BorderFactory.createEmptyBorder(12,12,12,12));
             JTextArea text=new JTextArea("Check target and consequences. Deny sensitive actions.\n"+a.preview,5,42);
@@ -90,7 +99,7 @@ abstract class WindowsControl implements Port {
             for(JButton b:new JButton[]{yes,no})b.addActionListener(e->{dialog.dispose();if(marker!=null)marker.dispose();answer.accept(b==yes);});
             dialog.setContentPane(box);dialog.pack();Rectangle b=area;
             dialog.setLocation(b.x+(b.width-dialog.getWidth())/2,b.y+(a.y>500?32:b.height-dialog.getHeight()-32));
-            dialog.setVisible(true);exclude(dialog);
+            dialog.setVisible(true);
             if(!a.text.isEmpty()||a.op.equals("openChrome"))return;
             mark(point(display.getDefaultConfiguration().getBounds(),a.x,a.y));
         });
