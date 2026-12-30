@@ -22,8 +22,8 @@ public final class Desktop extends WindowsControl {
         protected void paintComponent(Graphics g){
             super.paintComponent(g);
             if(getText().isEmpty()){
-                g.setColor(new Color(255,255,255,230));
-                g.drawString("Talk or type",5,(getHeight()-g.getFontMetrics().getHeight())/2+g.getFontMetrics().getAscent());
+                g.setColor(muted);
+                g.drawString(screen.isSelected()?"Control screen":"Ask GamaDive",5,(getHeight()-g.getFontMetrics().getHeight())/2+g.getFontMetrics().getAscent());
             }
         }
     };
@@ -31,8 +31,24 @@ public final class Desktop extends WindowsControl {
     final JCheckBoxMenuItem screen=new JCheckBoxMenuItem("Share screen next session");
     final JComboBox<GraphicsDevice> monitors=new JComboBox<>(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices());
     volatile TargetDataLine mic;
-    volatile SourceDataLine speaker;
-    final BlockingQueue<byte[]> output=new ArrayBlockingQueue<>(150);
+    final JTextArea answer=new JTextArea();
+    final JPanel call=new JPanel(new BorderLayout()){
+        protected void paintComponent(Graphics g){
+            Graphics2D x=(Graphics2D)g.create();
+            x.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+            x.setColor(new Color(253,254,255));x.fillRoundRect(1,1,getWidth()-2,getHeight()-2,24,24);
+            x.setColor(new Color(212,220,228));x.drawRoundRect(1,1,getWidth()-3,getHeight()-3,24,24);x.dispose();
+        }
+    };
+    final javax.swing.Timer expire=new javax.swing.Timer(15000,e->callout(""));
+    final javax.swing.Timer idle=new javax.swing.Timer(3200,e->{if(!session.active())notice("");});
+    final Tool share=new Tool("Screen control",()->{
+        if(session.active()){notice("Stop before changing mode");return;}
+        screen.doClick();
+    });
+    final JLabel grip=new JLabel(asset("dot3",34));
+    final JPanel strip=panel(new FlowLayout(FlowLayout.CENTER,0,0));
+    final JPanel lower=panel(new BorderLayout(0,5));
     static final Color ink=new Color(23,32,52), muted=new Color(100,112,133);
     final JPanel root=panel(new BorderLayout(0,0)), more=panel(new BorderLayout(0,4));
     final JPanel bar=new Glass(false), badge=new Glass(true);
@@ -48,7 +64,7 @@ public final class Desktop extends WindowsControl {
     static JPanel panel(LayoutManager layout){JPanel p=new JPanel(layout);p.setOpaque(false);return p;}
     static class Glass extends JPanel {
         final boolean dark;
-        Glass(boolean dark){super(new BorderLayout(4,0));this.dark=dark;setOpaque(false);setBorder(new EmptyBorder(11,18,15,18));}
+        Glass(boolean dark){super(new BorderLayout(4,0));this.dark=dark;setOpaque(false);setBorder(new EmptyBorder(7,14,10,14));}
         protected void paintComponent(Graphics g){
             Graphics2D b=(Graphics2D)g.create();
             b.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
@@ -57,15 +73,15 @@ public final class Desktop extends WindowsControl {
                 b.setColor(new Color(15,29,62,3+(10-i)*2));
                 b.fillRoundRect(10-i,9-i/2,w+i*2,h+i*2,h+i*2,h+i*2);
             }
-            b.setPaint(dark?new Color(26,29,39,239):new GradientPaint(0,6,new Color(110,161,196,245),0,h+6,new Color(98,117,174,250)));
+            b.setColor(dark?new Color(31,46,64,247):new Color(252,253,255,253));
             b.fillRoundRect(10,6,w,h,h,h);
-            b.setColor(new Color(255,255,255,90));b.drawRoundRect(10,6,w-1,h-1,h,h);b.dispose();
+            b.setColor(new Color(213,222,232));b.drawRoundRect(10,6,w-1,h-1,h,h);b.dispose();
         }
     }
     class Tool extends JButton{
         String glyph;
         Tool(String name,Runnable fn){
-            setPreferredSize(new Dimension(36,36));setFocusable(false);setBorder(null);
+            setPreferredSize(new Dimension(36,36));setFocusable(true);setBorder(null);
             setOpaque(false);setContentAreaFilled(false);setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             icon(name);addActionListener(e->fn.run());
         }
@@ -75,13 +91,14 @@ public final class Desktop extends WindowsControl {
             g.translate(getWidth()/2,getHeight()/2);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             g.setStroke(new BasicStroke(2f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-            boolean white=glyph.equals("Microphone")||glyph.equals("Send")||glyph.equals("Stop");
-            if(white||getModel().isRollover()){
-                g.setColor(white?Color.WHITE:new Color(255,255,255,42));g.fillOval(-17,-17,34,34);
+            boolean white=glyph.equals("Send")||glyph.equals("Stop")||glyph.equals("Screen control")&&screen.isSelected();
+            if(white||getModel().isRollover()||isFocusOwner()){
+                g.setColor(white?(glyph.equals("Stop")?new Color(190,54,61):new Color(32,103,183)):new Color(225,235,245));g.fillOval(-17,-17,34,34);
             }
-            g.setColor(white?new Color(60,81,130):Color.WHITE);
+            g.setColor(white?Color.WHITE:ink);
             switch(glyph){
-                case "Microphone" -> {g.drawRoundRect(-4,-10,8,13,8,8);g.drawArc(-8,-6,16,13,180,180);g.drawLine(0,7,0,10);}
+                case "Screen control" -> {g.drawRoundRect(-8,-7,16,11,3,3);g.drawLine(0,5,0,8);g.drawLine(-4,8,4,8);}
+                                case "Microphone" -> {g.drawRoundRect(-4,-10,8,13,8,8);g.drawArc(-8,-6,16,13,180,180);g.drawLine(0,7,0,10);}
                 case "Stop" -> g.fillRoundRect(-6,-6,12,12,4,4);
                 case "Send" -> {g.drawLine(0,8,0,-8);g.drawLine(-7,-1,0,-8);g.drawLine(7,-1,0,-8);}
                 case "Minimize" -> {g.drawLine(-5,-5,5,5);g.drawLine(5,-5,-5,5);}
@@ -113,32 +130,36 @@ public final class Desktop extends WindowsControl {
     }
     void compact(boolean small){
         folded=small;
-        top.removeAll();badge.removeAll();bar.removeAll();bar.add(menu,"West");bar.add(prompt);
+        top.removeAll();strip.removeAll();badge.removeAll();bar.removeAll();bar.add(grip,"West");bar.add(prompt);
+        strip.add(badge);
         if(small){
             more.setVisible(false);
-            face.setPreferredSize(new Dimension(76,64));top.add(face,"North");
-            badge.add(status);badge.add(stop,"East");top.add(badge);
+            badge.add(grip,"West");
+            badge.add(status);badge.add(stop,"East");top.add(strip);
         }else{
             JPanel tools=panel(new FlowLayout(FlowLayout.RIGHT,1,0));
-            tools.add(fold);tools.add(go);tools.add(stop);tools.add(hide);
+            tools.add(menu);tools.add(share);tools.add(fold);tools.add(go);tools.add(stop);tools.add(hide);
             bar.add(tools,"East");top.add(bar,"North");badge.add(status);
-            top.add(badge,"South");
+            top.add(strip,"South");
         }
-        refresh();resize();if(!small)prompt.requestFocusInWindow();
+        refresh();resize();if(!small){window.setFocusableWindowState(true);prompt.requestFocusInWindow();}
     }
     void refresh(){
         boolean active=session.active(), typing=!prompt.getText().trim().isEmpty();
-        screen.setEnabled(!active);
+        screen.setEnabled(!active);share.setVisible(!active);share.repaint();prompt.repaint();
         stop.setVisible(active);fold.setVisible(active);hide.setVisible(!active);
         go.setVisible(typing||!active||voice);
         go.icon(typing?"Send":active?"Disconnect voice":"Microphone");
         String label=last;
-        if(label.isBlank()&&screen.isSelected())label="Screen sharing selected";
+        if(label.isBlank()&&screen.isSelected())label="Screen mode • off until confirmed";
         status.setText(label);status.setToolTipText(label);
-        badge.setVisible(!label.isBlank());
-        int width=folded?Math.max(158,Math.min(390,status.getPreferredSize().width+104)):420;
-        top.setPreferredSize(new Dimension(width,(folded?64:62)+(badge.isVisible()?51:0)));
-        bar.setPreferredSize(new Dimension(420,68));
+        strip.setVisible(!label.isBlank()||folded);
+        int max=Math.min(374,window.getGraphicsConfiguration().getBounds().width-8);
+        int width=Math.min(max,Math.max(116,status.getPreferredSize().width+(folded?112:44)));
+        badge.setPreferredSize(new Dimension(width,folded?54:42));
+        top.setPreferredSize(new Dimension(folded?width:max,folded?54:55+(strip.isVisible()?40:0)));
+        bar.setPreferredSize(new Dimension(max,55));
+        if(call.isVisible())call.setPreferredSize(new Dimension(Math.min(max,330),call.getPreferredSize().height));
         top.revalidate();top.repaint();
     }
     void open(){
@@ -146,26 +167,30 @@ public final class Desktop extends WindowsControl {
         window.setUndecorated(true);window.setAlwaysOnTop(true);window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         window.setIconImage(asset("logo",96).getImage());
         window.setBackground(new Color(0,0,0,0));
-        prompt.setFont(new Font("Dialog",Font.BOLD,17));prompt.setForeground(Color.WHITE);prompt.setBackground(new Color(0,0,0,0));
-        prompt.setCaretColor(Color.WHITE);prompt.setOpaque(false);prompt.setBorder(new EmptyBorder(0,5,0,1));
+        prompt.getAccessibleContext().setAccessibleName("Ask GamaDive");prompt.setFont(new Font("Dialog",Font.PLAIN,15));prompt.setForeground(ink);prompt.setBackground(new Color(0,0,0,0));
+        prompt.setCaretColor(ink);prompt.setOpaque(false);prompt.setBorder(new EmptyBorder(0,5,0,1));
         prompt.addActionListener(e->send());
         prompt.getDocument().addDocumentListener(new DocumentListener(){
             public void changedUpdate(DocumentEvent e){refresh();}
             public void insertUpdate(DocumentEvent e){refresh();}
             public void removeUpdate(DocumentEvent e){refresh();}
         });
-        status.setForeground(Color.WHITE);status.setFont(new Font("Dialog",Font.BOLD,13));
+        status.setForeground(Color.WHITE);status.setFont(new Font("Dialog",Font.PLAIN,12));
         status.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         MouseAdapter expand=new MouseAdapter(){public void mouseClicked(MouseEvent e){if(folded)compact(false);else history();}};
-        face.addMouseListener(expand);status.addMouseListener(expand);
-        for(Component c:new Component[]{bar,menu,face,status})drag(c);
-        bar.add(menu,"West");bar.add(prompt);
+        grip.setToolTipText("Drag to move • click to collapse");grip.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){compact(!folded);}});status.addMouseListener(expand);
+        for(Component c:new Component[]{bar,grip,status})drag(c);
+        
         transcript.setEditable(false);transcript.setLineWrap(true);transcript.setWrapStyleWord(true);
-        transcript.setBorder(new EmptyBorder(12,14,12,14));transcript.setBackground(new Color(30,33,42));transcript.setForeground(Color.WHITE);
+        transcript.setBorder(new EmptyBorder(12,14,12,14));transcript.setBackground(Color.WHITE);transcript.setForeground(ink);
         transcript.setFont(new Font("Dialog",Font.PLAIN,15));
         JScrollPane scroll=new JScrollPane(transcript);scroll.setBorder(null);
-        more.add(scroll);more.setPreferredSize(new Dimension(420,145));more.setVisible(false);
-        root.add(top,"North");root.add(more);window.setContentPane(root);compact(false);
+        more.add(scroll);more.setPreferredSize(new Dimension(354,145));more.setVisible(false);
+        answer.setFont(new Font("Dialog",Font.PLAIN,15));answer.setForeground(ink);answer.setEditable(false);answer.setOpaque(false);
+        answer.setLineWrap(true);answer.setWrapStyleWord(true);answer.setBorder(new EmptyBorder(10,14,10,14));
+        call.setOpaque(false);call.add(answer);call.setVisible(false);expire.setRepeats(false);idle.setRepeats(false);
+        lower.add(call,"North");lower.add(more);
+        root.add(top,"North");root.add(lower);window.setContentPane(root);compact(false);
         Rectangle b=GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
         window.setLocation(b.x+(b.width-window.getWidth())/2,b.y+4);window.setVisible(true);
         window.addWindowListener(new WindowAdapter(){public void windowClosing(WindowEvent e){session.dispose();}});
@@ -173,9 +198,28 @@ public final class Desktop extends WindowsControl {
             if(session.active()&&down(17)&&down(16)&&down(123))session.stop("Emergency stop");
             if(session.active()&&voice&&!folded){phase+=.42;go.repaint();}
         }).start();
-        Thread sound=new Thread(this::audioLoop);sound.setDaemon(true);sound.start();
+        
     }
-    void history(){more.setVisible(!more.isVisible());resize();}
+    void history(){more.setVisible(!more.isVisible());call.setVisible(false);resize();}
+    public void handoff(){
+        SwingUtilities.invokeLater(()->{
+            if(!session.active())return;
+            more.setVisible(false);
+            if(!folded)compact(true);
+            window.setFocusableWindowState(false);
+        });
+    }
+    public void callout(String text){SwingUtilities.invokeLater(()->{
+        expire.stop();call.setVisible(!text.isBlank()&&!more.isVisible());
+        if(call.isVisible()){
+            String snippet=text.strip().replaceAll("[\\r\\n]{3,}","\\n");
+            if(snippet.length()>200)snippet=snippet.substring(0,195)+"…";
+            answer.setText(snippet);answer.setSize(310,Short.MAX_VALUE);
+            int h=answer.getPreferredSize().height;
+            call.setPreferredSize(new Dimension(330,Math.min(142,h+4)));expire.restart();
+        }
+        resize();
+    });}
     void minimize(){if(session.active())session.stop("Stopped");window.setState(Frame.ICONIFIED);}
     void menu(){
         JPopupMenu m=new JPopupMenu();
@@ -209,7 +253,11 @@ public final class Desktop extends WindowsControl {
         if(value.isEmpty())prefs.remove(id);
         else prefs.putByteArray(id,Crypt32Util.cryptProtectData(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
-    void notice(String msg){last=msg;refresh();resize();}
+    void notice(String msg){
+        idle.stop();last=msg;
+        if(!session.active()&&(msg.equals("Stopped")||msg.equals("Settings saved")||msg.equals("Emergency stop")))idle.restart();
+        refresh();resize();
+    }
     void field(JPanel box,String name,JComponent input){
         JLabel title=new JLabel(name);title.setForeground(ink);title.setFont(title.getFont().deriveFont(Font.BOLD,13f));
         title.setBorder(new EmptyBorder(12,0,6,0));title.setAlignmentX(0);box.add(title);
@@ -269,6 +317,7 @@ public final class Desktop extends WindowsControl {
         if((useMic||screen.isSelected())&&JOptionPane.showConfirmDialog(window,
             "Stream "+(useMic?"microphone ":"")+(screen.isSelected()?"display "+(monitors.getSelectedIndex()+1):"")+" to Google? Close sensitive windows first.",
             "Start GamaDive",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)!=0)return;
+        if(screen.isSelected()&&!exclude(window)){notice("Cannot hide overlay • check Windows capture");return;}
         voice=useMic;
         waiting=useMic?"":prompt.getText();
         session.start(k,prefs.get("model",Session.MODEL),voice,screen.isSelected());
@@ -283,7 +332,7 @@ public final class Desktop extends WindowsControl {
             if(prompt.getText().equals(msg)&&session.submit(msg))prompt.setText("");
         }
         if(live&&s.startsWith("Listening")&&!last.startsWith("Listening")&&prompt.getText().isEmpty()&&!more.isVisible())compact(true);
-        if(!t.isBlank()&&s.startsWith("Speaking")&&!folded)more.setVisible(true);
+        
         notice(s);
     });}
     void snapshot(String name){
@@ -300,17 +349,6 @@ public final class Desktop extends WindowsControl {
             int n=line.read(b,0,b.length);if(n>0)send.accept(Arrays.copyOf(b,n));
         }},"Mic").start();
     }
-    void audioLoop(){
-        try{
-            AudioFormat format=new AudioFormat(24000,16,1,true,false);
-            SourceDataLine line=AudioSystem.getSourceDataLine(format);line.open(format,4800);speaker=line;line.start();
-            while(true){byte[] data=output.take();long id=playId;
-                for(int i=0;i<data.length&&id==playId;i+=960)line.write(data,i,Math.min(960,data.length-i));}
-        }catch(Exception e){SwingUtilities.invokeLater(()->notice("Audio unavailable • see transcript"));}
-    }
-    volatile long playId;
-    public void play(byte[] b){output.offer(b);}
-    public void silence(){playId++;output.clear();if(speaker!=null)speaker.flush();}
     public void endCapture(){TargetDataLine l=mic;mic=null;if(l!=null)l.close();}
     public static void main(String[] args)throws Exception{
         System.setProperty("sun.java2d.uiScale","1");
@@ -322,11 +360,10 @@ public final class Desktop extends WindowsControl {
             SwingUtilities.invokeAndWait(()->{
                 Desktop d=new Desktop();
                 if(d.asset("dot1",32).getIconWidth()!=32||d.monitors.getItemCount()==0)throw new AssertionError();
-                d.open();d.snapshot("windows-ui.png");d.compact(true);d.compact(false);d.window.dispose();d.session.dispose();
+                d.open();d.snapshot("windows-ui.png");d.notice("Waiting for approval");d.compact(true);d.compact(false);d.window.dispose();d.session.dispose();
             });
             System.exit(0);
         }
         SwingUtilities.invokeLater(()->new Desktop().open());
     }
 }
-

@@ -24,10 +24,12 @@ public class SessionTest {
     static class Fake implements Port {
         volatile Consumer<Boolean> approval;
         volatile int actions,flush;
-        volatile String state="";
+        volatile String state="",answer="";
+        volatile Consumer<byte[]> audio;
+        public void callout(String msg){answer=msg;}
         boolean deny;
         public void show(String s,String t){state=s;}
-        public void mic(Consumer<byte[]> f){if(deny)throw new SecurityException();}
+        public void mic(Consumer<byte[]> f){if(deny)throw new SecurityException();audio=f;}
         public void play(byte[] b){}
         public void release(){}
         public void silence(){flush++;}
@@ -47,6 +49,15 @@ public class SessionTest {
     @Test public void promptInjectionWithoutTask()throws Exception{scenario(5);}
     @Test public void stopPending()throws Exception{scenario(6);}
     @Test public void reconnect()throws Exception{scenario(3);}
+    @Test public void noSpokenPromiseAsResult()throws Exception{scenario(7);}
+    @Test public void voiceTurnAndVisualVerification()throws Exception{scenario(8);}
+    @Test public void requiresVerificationBeforeNextAction()throws Exception{scenario(9);}
+    @Test public void shortcutAllowlist(){
+        new Action(Live.obj("op","shortcut","text","CTRL_L"));
+        new Action(Live.obj("op","openChrome"));
+        assertThrows(IllegalArgumentException.class,()->new Action(Live.obj("op","shortcut","text","WIN_R")));
+        assertThrows(IllegalArgumentException.class,()->new Action(Live.obj("op","openChrome","text","extra")));
+    }
     void scenario(int mode)throws Exception{
         Fake p=new Fake();p.deny=mode==1;
         try(MockWebServer server=new MockWebServer()){
@@ -61,12 +72,24 @@ public class SessionTest {
             }));
             Session session=new Session(p,server.url("/mock").toString());
             try{
-                session.start("local-test-fixture",Session.MODEL,true,true);
+                session.start("local-test-fixture",Session.MODEL,true,mode!=3);
                 WebSocket ws=peers.poll(5,TimeUnit.SECONDS);assertNotNull(ws);
                 if(mode==1){until(()->!session.active());assertTrue(p.state.contains("Microphone"));return;}
-                until(()->events.stream().anyMatch(m->m.contains("video")));
+                until(()->p.audio!=null);
                 if(mode==3){ws.close(1012,"restart");assertNotNull(peers.poll(5,TimeUnit.SECONDS));return;}
-                if(mode!=5)assertTrue(session.submit("यहाँ दिखाओ"));
+                if(mode==8){
+                    p.audio.accept(new byte[1600]);
+                    until(()->events.stream().anyMatch(m->m.contains("audio/pcm")));
+                    ws.send(Live.obj("serverContent",Live.obj("inputTranscription",Live.obj("text","यहाँ दिखाओ"))).toString());
+                }else if(mode!=5){
+                    events.clear();assertTrue(session.submit("यहाँ दिखाओ"));
+                    until(()->events.stream().anyMatch(m->m.contains("यहाँ")));
+                    assertTrue(events.peek().contains("video"));
+                }
+                if(mode==7){
+                    ws.send(Live.obj("serverContent",Live.obj("outputTranscription",Live.obj("text","I'll open Chrome"),"turnComplete",true)).toString());
+                    until(()->p.answer.contains("No action executed"));assertEquals(0,p.actions);return;
+                }
                 ws.send(Live.obj("toolCall",Live.obj("functionCalls",java.util.List.of(Live.obj("name","act","id","1","args",Live.obj("op","mark","x",100,"y",500))))).toString());
                 if(mode==5){until(()->!session.active());assertNull(p.approval);assertEquals(0,p.actions);return;}
                 until(()->p.approval!=null);
@@ -81,6 +104,14 @@ public class SessionTest {
                     events.clear();p.approval.accept(true);
                     until(()->events.stream().anyMatch(m->m.contains("toolResponse")));
                     assertTrue(events.peek().contains("video"));assertEquals(1,p.actions);
+                    if(mode==8){
+                        ws.send(Live.obj("toolCall",Live.obj("functionCalls",java.util.List.of(Live.obj("name","verify","id","2","args",Live.obj("step",1,"evidence","Marker visible","outcome","done"))))).toString());
+                        until(()->p.answer.equals("Marker visible"));
+                    }
+                    if(mode==9){
+                        ws.send(Live.obj("toolCall",Live.obj("functionCalls",java.util.List.of(Live.obj("name","act","id","2","args",Live.obj("op","openChrome"))))).toString());
+                        until(()->!session.active());assertEquals(1,p.actions);
+                    }
                 }
                 ws.close(1000,"done");
             }finally{session.dispose();}

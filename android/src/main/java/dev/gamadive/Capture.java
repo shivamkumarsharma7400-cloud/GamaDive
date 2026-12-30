@@ -57,7 +57,7 @@ public final class Capture extends Service {
         }catch(Exception denied){Home.stop("Capture denied • check permissions");stopSelf();}
         return START_NOT_STICKY;
     }
-    synchronized byte[] read()throws IOException{
+    synchronized byte[] read(Rect mask)throws IOException{
         if(reader==null||!running)throw new IOException();
         try(Image img=reader.acquireLatestImage()){
             if(img==null||img.getTimestamp()<=minTimestamp){
@@ -67,6 +67,7 @@ public final class Capture extends Service {
             Image.Plane plane=img.getPlanes()[0];
             Bitmap padded=Bitmap.createBitmap(plane.getRowStride()/plane.getPixelStride(),height,Bitmap.Config.ARGB_8888);
             padded.copyPixelsFromBuffer(plane.getBuffer());
+            if(!mask.isEmpty()){Paint cover=new Paint();cover.setColor(Color.BLACK);new Canvas(padded).drawRect(mask,cover);}
             Bitmap clipped=Bitmap.createBitmap(padded,0,0,width,height);
             int w=width*1000/Math.max(width,height);
             Bitmap b=Bitmap.createScaledBitmap(clipped,w,height*w/width,true);

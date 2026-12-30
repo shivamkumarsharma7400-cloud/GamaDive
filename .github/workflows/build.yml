@@ -95,7 +95,7 @@ jobs:
           sleep 5
           adb shell pidof dev.gamadive
           adb shell uiautomator dump /sdcard/window.xml
-          adb shell cat /sdcard/window.xml | grep "Talk or type"
+          adb shell cat /sdcard/window.xml | grep "Ask GamaDive"
           adb exec-out screencap -p > android-ui.png
           python3 - <<'PY'
           import subprocess as sp
@@ -118,7 +118,3 @@ jobs:
           name: Android-UI
           path: android-ui.png
           if-no-files-found: error
-
-
-
-

@@ -22,7 +22,13 @@ public final class Access extends AccessibilityService {
             ||name.equals("com.android.systemui")||edit!=null&&edit.isPassword())return "";
         return name;
     }
-    void act(Action a,String target,int w,int h,BooleanSupplier active)throws Exception{
+    String summary(){
+        String app=current();if(app.isEmpty())return "Target unavailable";
+        AccessibilityNodeInfo root=getRootInActiveWindow();
+        AccessibilityNodeInfo node=root==null?null:root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        return "Foreground "+app+" • "+(node!=null&&node.isEditable()&&!node.isPassword()?"editable field focused":"no editable focus");
+    }
+    void act(Action a,String target,int w,int h,BooleanSupplier active,Rect blocked)throws Exception{
         if(target.isEmpty()||!target.equals(current())||!active.getAsBoolean())throw new SecurityException();
         if(a.op.equals("type")){
             AccessibilityNodeInfo node=getRootInActiveWindow().findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
@@ -40,6 +46,8 @@ public final class Access extends AccessibilityService {
             case "scroll":path.lineTo(x,Math.max(1,Math.min(h-2,y-a.amount*h/10)));break;
             default:throw new UnsupportedOperationException();
         }
+        RectF pathBox=new RectF();path.computeBounds(pathBox,true);pathBox.inset(-4,-4);
+        if(RectF.intersects(pathBox,new RectF(blocked)))throw new SecurityException();
         GestureDescription gesture=new GestureDescription.Builder().addStroke(
             new GestureDescription.StrokeDescription(path,0,a.op.equals("click")?60:280)).build();
         CompletableFuture<Boolean> done=new CompletableFuture<>();
